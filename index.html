@@ -211,6 +211,7 @@ textarea{min-height:160px;font-size:13px;font-family:ui-monospace,monospace}
     <h2>登入</h2>
     <p class="hint" style="margin:0">請用有權限的 Google 帳號登入。</p>
     <p id="lErr" class="hint" style="margin:0;color:var(--red)" role="alert"></p>
+    <div id="gbtn" style="display:flex;justify-content:center;min-height:44px"></div>
     <div class="acts">
       <button class="pri" id="lGo">用 Google 登入</button>
     </div>
@@ -234,6 +235,7 @@ const FIREBASE = {
 };
 const ALLOW = [];
 const FB_VER = '10.14.1';
+const GCID = '782270495608-rklrvpljprfev6hsvf5aae6khfh9jlal.apps.googleusercontent.com'; // Google 網路用戶端 ID
 
 const K = 'chunjiu-v1';
 const $ = id => document.getElementById(id);
@@ -524,6 +526,25 @@ if (FIREBASE) (async () => {
     try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); }
     catch (err) { const c = err.code || ''; if (!/popup-closed|cancelled-popup/.test(c)) $('lErr').textContent = /popup-blocked/.test(c) ? '登入視窗被瀏覽器擋住了，請允許彈出視窗後再試' : /network/.test(c) ? '網路連線失敗' : '登入失敗（' + c + '）'; }
   });
+  const gis = () => {
+    if (!GCID || GCID.startsWith('GOOGLE_')) return;
+    const sc = document.createElement('script');
+    sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+    sc.onload = () => {
+      google.accounts.id.initialize({
+        client_id: GCID, auto_select: false, cancel_on_tap_outside: true,
+        callback: async r => {
+          $('lErr').textContent = '';
+          try { await A.signInWithCredential(auth, A.GoogleAuthProvider.credential(r.credential)); }
+          catch (err) { $('lErr').textContent = '登入失敗（' + (err.code || '') + '）'; }
+        }
+      });
+      google.accounts.id.renderButton($('gbtn'), {theme:'outline', size:'large', shape:'pill', text:'signin_with', locale:'zh-TW', width:260});
+      $('lGo').hidden = true;
+    };
+    document.head.appendChild(sc);
+  };
+  gis();
   A.onAuthStateChanged(auth, async user => {
     if (!user) {
       unsub?.(); unsub = null; remote = null;
@@ -535,7 +556,7 @@ if (FIREBASE) (async () => {
     }
     if (dl.open) dl.close();
     authBox.innerHTML = `<button id="logout">登出</button>`;
-    $('logout').onclick = () => A.signOut(auth);
+    $('logout').onclick = () => { try { google.accounts.id.disableAutoSelect(); } catch(e) {} A.signOut(auth); };
     $('mode').textContent = `已登入：${user.email}・資料即時同步`;
     let snap;
     try { snap = await S.getDocs(col); }
