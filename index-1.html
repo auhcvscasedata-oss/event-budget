@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>春酒經費管理</title>
+<meta name="claude:search" content="A spring banquet budget tracker for a small team. Users log vendor sponsorships with amount, payment method, receipt type and collected status, plus attendance by unit, table seating and expenses, and see totals and balance computed automatically. Red and gold header with card lists and inline-editable rows, like a simple event fund ledger.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Red+Hat+Display:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#150c0d);--ink:light-dark(#1f1416,#f6ecec);--mut:light-dark(#6d5b5e,#b9a5a8);--soft:light-dark(#fbf3f2,#221517);--line:light-dark(#ecdfe0,#3b2a2d);--red:light-dark(#c8102e,#e0384f);--gold:light-dark(#b37f00,#f0b429);--ok:light-dark(#1f7a4d,#4cc38a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.num{font-family:"Red Hat Display","Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+input,select,textarea{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#c8102e;color:#fff;padding:22px 0 26px}
+header h1{font-size:clamp(30px,6vw,46px);line-height:1.05;margin:0;font-weight:900;letter-spacing:.02em}
+.hd{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
+.yr{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+header select{width:auto;background:#fff;color:#1f1416;border:0;font-weight:700}
+header button{background:transparent;color:#fff;border-color:rgba(255,255,255,.55)}
+header .sub{margin:6px 0 0;opacity:.9;font-size:15px}
+#auth{font-size:14px}
+</style>
+<header>
+  <div class="wrap hd">
+    <div>
+      <h1>春酒經費管理</h1>
+      <p class="sub" id="mode">連線中…</p>
+    </div>
+    <div class="yr">
+      <select id="year" aria-label="年度"></select>
+      <button id="newYear">建立下一年度</button>
+      <button id="undo">復原</button>
+      <span id="auth"></span>
+    </div>
+  </div>
+</header>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.stat{background:var(--soft);padding:14px 16px}
+.stat b{display:block;font-size:clamp(24px,4.5vw,34px);line-height:1.1;font-weight:800}
+.stat span{font-size:14px;color:var(--mut)}
+.stat.hi b{color:var(--red)}
+.stat.go b{color:var(--ok)}
+</style>
+<section class="stats" id="stats" aria-label="總覽"></section>
+
+<style>
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
+nav.tabs button{border:0;border-radius:0;border-bottom:3px solid transparent;background:none;font-weight:700;color:var(--mut);flex:none}
+nav.tabs button[aria-selected=true]{color:var(--red);border-bottom-color:var(--red)}
+main{padding:18px 0 60px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.bar input{flex:1 1 180px;width:auto}
+.chip{min-height:38px;border-radius:99px;padding:0 14px;font-size:15px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.add{background:var(--red);color:#fff;border-color:var(--red);font-weight:700}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;background:var(--bg)}
+.card.none{opacity:.55}
+.card .main{cursor:pointer}
+.card h3{margin:0;font-size:18px;line-height:1.3}
+.card .who{font-size:14px;color:var(--mut)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{font-size:13px;padding:2px 9px;border-radius:99px;background:var(--soft);border:1px solid var(--line)}
+.tag.amt{background:var(--red);color:#fff;border-color:var(--red);font-weight:700}
+.tag.rc{border-color:var(--gold);color:var(--gold)}
+.tag.prev{background:none;border-style:dashed;color:var(--mut)}
+.prevbox{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;font-size:15px;color:var(--mut)}
+.note{font-size:14px;color:var(--mut);margin-top:6px}
+.got{font-weight:700;min-width:84px}
+.got.y{background:var(--ok);color:#fff;border-color:var(--ok)}
+.empty{color:var(--mut);padding:24px 0}
+</style>
+<nav class="tabs" aria-label="分頁"><div class="wrap" role="tablist" id="tabs"></div></nav>
+<main class="wrap">
+  <section id="p-v">
+    <div class="bar">
+      <input id="q" type="search" placeholder="搜尋廠商或聯絡人" aria-label="搜尋">
+      <button id="fillPrev">空白的帶入去年金額</button>
+      <button class="add" id="addV">＋ 新增廠商</button>
+    </div>
+    <div class="bar" id="filters"></div>
+    <div class="list" id="vlist"></div>
+  </section>
+
+<style>
+.grid{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.r{display:grid;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);align-items:center}
+.r:last-child{border-bottom:0}
+.r.h{background:var(--soft);font-size:13px;color:var(--mut);font-weight:700}
+.r.t{background:var(--soft);font-weight:700}
+.r input{min-height:40px;padding:6px 8px}
+.r input[type=number]{text-align:right}
+.x{min-height:40px;padding:0;width:40px;color:var(--mut)}
+.u{grid-template-columns:minmax(0,1fr) 4.4em 4.4em 3.6em 40px}
+.tb{grid-template-columns:3.2em minmax(0,1.4fr) 4.2em 3.4em minmax(0,1fr) 40px}
+.ex{grid-template-columns:minmax(0,1fr) 7.5em 40px}
+.ex .s2{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ex .s2>input[type=date]{flex:0 0 10em}.ex .s2>input{flex:1 1 110px;width:auto}.ex .s2 select{flex:2 1 180px;width:auto;min-height:40px;padding:6px 8px}
+.tag.used{background:var(--gold);color:#fff;border-color:var(--gold)}
+.ex .s2 label{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--ink);white-space:nowrap;padding-inline:4px}
+.ex .s2 input[type=checkbox]{width:22px;min-height:22px;height:22px}
+.ex.paid{background:light-dark(#f2faf5,#132019)}
+.ex .s2 input[type=date]{font-size:15px}
+.cash{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px 14px;margin-bottom:12px;border-radius:12px;background:var(--soft);font-size:15px}
+.cash b{font-size:20px}
+@media(max-width:600px){.tb{grid-template-columns:3em minmax(0,1fr) 3.8em 3.2em 40px}.tb .nt{display:none}}
+.hint{font-size:14px;color:var(--mut);margin:10px 2px 0}
+.hint b{color:var(--red)}
+.below{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+</style>
+  <section id="p-u" hidden>
+    <div class="grid" id="ulist"></div>
+    <div class="below"><button class="add" data-add="units">＋ 新增單位</button></div>
+  </section>
+  <section id="p-t" hidden>
+    <div class="grid" id="tlist"></div>
+    <p class="hint" id="thint"></p>
+    <div class="below"><button class="add" data-add="tables">＋ 新增一桌</button></div>
+  </section>
+  <section id="p-e" hidden>
+    <div class="cash" id="cashBox"></div>
+    <div class="grid" id="elist"></div>
+    <div class="below"><button class="add" id="addPaid">＋ 記一筆已付的小額支出</button><button data-add="expenses">＋ 新增預計支出（還沒付）</button></div>
+    <p class="hint">「已付」打勾的支出，會從手上的現金扣掉。桌錢這類大筆支出可以先列著不勾，付了再勾。</p>
+  </section>
+
+<style>
+.tools{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools p{flex:1 1 100%;margin:0 0 4px;font-size:14px;color:var(--mut)}
+</style>
+  <div class="tools">
+    <p>匯出與備份：「複製表格」可直接貼到 Excel；備份碼可在別台裝置還原。</p>
+    <button id="copyT">複製表格（貼到 Excel）</button>
+    <button id="bk">備份／還原</button>
+  </div>
+</main>
+
+<style>
+dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(20,8,10,.55)}
+dialog form{padding:20px;display:grid;gap:12px}
+dialog h2{margin:0;font-size:22px}
+.f2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:500}
+label.ck{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:16px}
+label.ck input{width:22px;min-height:22px;height:22px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:4px}
+.del{color:var(--red);margin-right:auto}
+.pri{background:var(--red);color:#fff;border-color:var(--red);font-weight:700}
+textarea{min-height:160px;font-size:13px;font-family:ui-monospace,monospace}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+</style>
+<dialog id="dv">
+  <form id="fv" method="dialog">
+    <h2 id="dvT">廠商</h2>
+    <div class="prevbox" id="prevBox" hidden><span id="prevTx"></span><button type="button" id="prevUse">帶入去年</button></div>
+    <div class="f2">
+      <label>廠商名稱<input id="v_name" required></label>
+      <label>聯絡人<input id="v_contact"></label>
+      <label>統編<input id="v_taxId" inputmode="numeric"></label>
+      <label>贊助方式<select id="v_mode"><option value="cash">現金</option><option value="table">包桌</option><option value="gift">禮券</option><option value="none">今年不參加</option></select></label>
+      <label>金額（元）<input id="v_amount" type="number" inputmode="numeric" min="0" step="100"></label>
+      <label>包桌數<input id="v_tables" type="number" inputmode="numeric" min="0" step="1"></label>
+      <label>付款方式<select id="v_pay"><option value="">未定</option><option>交給我們</option><option>廠商自行結帳</option><option>當天結</option></select></label>
+      <label>收款人<input id="v_payer" list="payers" placeholder="例如：誰收的"></label>
+      <label>單據需求<select id="v_receipt"><option value="">未定</option><option>發票</option><option>收據</option><option>空白收據</option><option>餐廳發票</option><option>不需要</option></select></label>
+      <label>要開單據的金額<input id="v_docAmt" type="number" inputmode="numeric" min="0" step="100" placeholder="空白＝全額都要開"></label>
+    </div>
+    <label class="ck"><input type="checkbox" id="v_got"> 已收到款項／已確認</label>
+    <label>備註<input id="v_note"></label>
+    <datalist id="payers"></datalist>
+    <div class="acts">
+      <button type="button" class="del" id="vDel">刪除</button>
+      <button type="button" id="vCancel">取消</button>
+      <button class="pri" id="vSave">儲存</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="db">
+  <form method="dialog">
+    <h2>備份／還原</h2>
+    <p class="hint" style="margin:0">複製下面的備份碼保存。要還原時，把備份碼貼進來再按「還原」（會覆蓋這台裝置的資料）。</p>
+    <textarea id="bkT" aria-label="備份碼"></textarea>
+    <div class="acts">
+      <button type="button" id="bkCopy">複製</button>
+      <button type="button" id="bkLoad">還原</button>
+      <button class="pri">關閉</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script type="module">
+{
+/* ====== 部署到 GitHub 時才需要填：Firebase 設定 ======
+   1. 把 Firebase Console 給的 firebaseConfig 貼到 FIREBASE（取代 null）
+   2. 把你們三人的 Google 帳號 email 填進 ALLOW
+   沒填時，資料只存在這台裝置的瀏覽器（試用模式） */
+const FIREBASE = {
+  apiKey: "AIzaSyDyt8o1-ch8TJ38CS4OSQr82tpsx8uvNW4",
+  authDomain: "event-budget-aa193.firebaseapp.com",
+  projectId: "event-budget-aa193",
+  storageBucket: "event-budget-aa193.firebasestorage.app",
+  messagingSenderId: "782270495608",
+  appId: "1:782270495608:web:06c84a83ef1d1c7a97a68d"
+};
+const ALLOW = [];
+const FB_VER = '10.14.1';
+
+const K = 'chunjiu-v1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => (+n || 0).toLocaleString('zh-TW');
+const uid = () => Math.random().toString(36).slice(2, 10);
+const N = v => Math.max(0, +v || 0);
+
+const VSEED = [];
+const USEED = ['長官','SI','MI','NP','RT','6A','ER','OR','外助','麻醉科','心血管中心','門診','科秘/公關/經福/醫事','護理部','傳送','外賓/廠商','外帶/si.or'];
+const ESEED = ['桌錢','打包','酒錢','KTV'];
+
+const blankV = o => ({id:uid(),name:'',contact:'',taxId:'',mode:'cash',amount:0,tables:0,pay:'',payer:'',receipt:'',got:false,note:'',...o});
+const seedYear = () => ({
+  vendors: VSEED.map(([name,contact,taxId]) => blankV({name,contact,taxId})),
+  units: USEED.map(name => ({id:uid(),name,invites:0,count:0,veg:0})),
+  tables: [],
+  expenses: ESEED.map(name => ({id:uid(),name,amount:0}))
+});
+
+/* 去年（PDF 第 2–3 頁）資料：[名稱, 聯絡人, 統編, 方式, 金額, 付款, 收款人, 單據, 備註] */
+const LAST = null;
+const lastYear = () => ({
+  vendors: LAST.vendors.map(([name,contact,taxId,mode,amount,pay,payer,receipt,note]) => blankV({name,contact,taxId,mode,amount,pay,payer,receipt,note,got:mode !== 'none'})),
+  units: LAST.units.map(([name,count,veg]) => ({id:uid(),name,invites:0,count,veg})),
+  tables: LAST.tables.map(([no,units,count,veg,note]) => ({id:uid(),no,units,count,veg,note})),
+  expenses: LAST.expenses.map(([name,amount]) => ({id:uid(),name,amount,date:'',by:'',paid:true}))
+});
+
+let db;
+try { db = JSON.parse(localStorage.getItem(K)); } catch(e) {}
+if (!db || !db.years) { const y = String(new Date().getFullYear() + (new Date().getMonth() > 5 ? 1 : 0)); db = {cur:y, years:{[y]:seedYear()}}; }
+if (LAST && db.years[LAST.year] && !db.paidFix) { for (const x of db.years[LAST.year].expenses) if (x.paid === undefined) x.paid = true; db.paidFix = 1; }
+if (LAST && !db.lastSeeded) { if (!db.years[LAST.year]) db.years[LAST.year] = lastYear(); db.lastSeeded = 1; try { localStorage.setItem(K, JSON.stringify(db)); } catch(e) {} }
+
+const norm = s => String(s || '').toLowerCase().replace(/[\s\-_/（）()]/g, '');
+function prevOf(v){
+  const ys = Object.keys(db.years).sort(), i = ys.indexOf(db.cur);
+  if (i < 1) return null;
+  const pv = db.years[ys[i-1]].vendors, n = norm(v.name);
+  if (!n) return null;
+  return pv.find(x => norm(x.name) === n && norm(x.contact) === norm(v.contact)) || pv.find(x => norm(x.name) === n) || null;
+}
+const prevText = p => p.mode === 'none' ? '去年未參加' : p.mode === 'table' ? `去年包 ${N(p.tables)} 桌` : `去年 ${p.mode === 'gift' ? '禮券 ' : ''}$${fmt(p.amount)}`;
+const ui = {tab:'v', filter:'all', q:''};
+const hist = [];
+let remote = null;
+
+const Y = () => db.years[db.cur];
+function save(){
+  try { localStorage.setItem(K, JSON.stringify(db)); } catch(e) {}
+  if (remote) remote.save(db.cur, Y());
+}
+function mut(fn){
+  hist.push([db.cur, JSON.stringify(Y())]); if (hist.length > 40) hist.shift();
+  fn(Y()); save(); render();
+}
+function toast(t){ const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('on'), 1800); }
+
+const MODE = {cash:'現金', table:'包桌', gift:'禮券', none:'不參加'};
+const needsDoc = v => ['發票','收據','空白收據','餐廳發票'].includes(v.receipt);
+const money = v => v.mode === 'cash' || v.mode === 'gift';
+const hasSplit = v => needsDoc(v) && v.docAmt !== '' && v.docAmt != null && N(v.docAmt) < N(v.amount);
+const docOf = v => !needsDoc(v) ? 0 : hasSplit(v) ? N(v.docAmt) : N(v.amount);
+
+function totals(){
+  const y = Y(), v = y.vendors;
+  const pledged = v.filter(money).reduce((s,x) => s + N(x.amount), 0);
+  const got = v.filter(x => money(x) && x.got).reduce((s,x) => s + N(x.amount), 0);
+  const tables = v.filter(x => x.mode === 'table').reduce((s,x) => s + N(x.tables), 0);
+  const exp = y.expenses.reduce((s,x) => s + N(x.amount), 0);
+  const people = y.units.reduce((s,x) => s + N(x.count), 0);
+  const veg = y.units.reduce((s,x) => s + N(x.veg), 0);
+  const pending = v.filter(x => x.mode !== 'none' && !x.got).length;
+  const cashIn = v.filter(x => x.mode === 'cash' && x.got && !['廠商自行結帳','當天結'].includes(x.pay)).reduce((s,x) => s + N(x.amount), 0);
+  const paid = y.expenses.filter(x => x.paid && x.src !== 'self').reduce((s,x) => s + N(x.amount), 0);
+  const owed = y.expenses.filter(x => x.paid && x.src === 'self').reduce((s,x) => s + N(x.amount), 0);
+  return {pledged, got, tables, exp, people, veg, pending, cashIn, paid, owed};
+}
+
+function renderStats(){
+  const t = totals();
+  const s = [
+    ['已收金額', '$' + fmt(t.got), 'go'],
+    ['認捐總額', '$' + fmt(t.pledged), ''],
+    ['廠商包桌', fmt(t.tables) + ' 桌', ''],
+    ['手上現金', '$' + fmt(t.cashIn - t.paid), t.cashIn - t.paid < 0 ? 'hi' : ''],
+    ['支出合計', '$' + fmt(t.exp), ''],
+    ['預估結餘', '$' + fmt(t.pledged - t.exp), t.pledged - t.exp < 0 ? 'hi' : ''],
+    ['預計出席', fmt(t.people) + ' 人' + (t.veg ? `（素 ${t.veg}）` : ''), ''],
+    ['尚未完成', t.pending + ' 家', t.pending ? 'hi' : '']
+  ];
+  $('stats').innerHTML = s.map(([l,v,c]) => `<div class="stat ${c}"><b class="num">${esc(v)}</b><span>${l}</span></div>`).join('');
+}
+
+const FILTERS = [['all','全部'],['todo','未完成'],['done','已完成'],['doc','要開單據'],['none','不參加']];
+function renderVendors(){
+  $('filters').innerHTML = FILTERS.map(([k,l]) => `<button class="chip" data-f="${k}" aria-pressed="${ui.filter===k}">${l}</button>`).join('');
+  const q = ui.q.trim().toLowerCase();
+  const list = Y().vendors.filter(v => {
+    if (q && !(v.name + ' ' + v.contact + ' ' + v.taxId).toLowerCase().includes(q)) return false;
+    return ui.filter === 'all' || (ui.filter === 'todo' && v.mode !== 'none' && !v.got) || (ui.filter === 'done' && v.got) || (ui.filter === 'doc' && needsDoc(v)) || (ui.filter === 'none' && v.mode === 'none');
+  });
+  $('vlist').innerHTML = list.length ? list.map(v => {
+    const amt = v.mode === 'table' ? `包 ${N(v.tables)} 桌` : v.mode === 'none' ? '不參加' : `${v.mode === 'gift' ? '禮券 ' : ''}$${fmt(v.amount)}`;
+    const tags = [`<span class="tag amt num">${esc(amt)}</span>`];
+    if (v.pay) tags.push(`<span class="tag">${esc(v.pay)}${v.payer ? '・' + esc(v.payer) : ''}</span>`);
+    const split = hasSplit(v);
+    if (v.receipt) tags.push(`<span class="tag ${needsDoc(v) ? 'rc' : ''}">${esc(v.receipt)}${split ? ' $' + fmt(v.docAmt) : ''}</span>`);
+    if (split) tags.push(`<span class="tag num">免開 $${fmt(N(v.amount) - N(v.docAmt))}</span>`);
+    const used = usedBy(v.id);
+    if (used) tags.push(`<span class="tag used num">已動用 $${fmt(used)}・剩 $${fmt(N(v.amount) - used)}</span>`);
+    const p = prevOf(v);
+    if (p) tags.push(`<span class="tag prev num">${esc(prevText(p))}</span>`);
+    return `<div class="card ${v.mode === 'none' ? 'none' : ''}" data-id="${esc(v.id)}">
+      <div class="main" data-edit role="button" tabindex="0">
+        <h3>${esc(v.name) || '（未命名）'}</h3>
+        <div class="who">${esc(v.contact)}${v.taxId ? ' ・ 統編 ' + esc(v.taxId) : ''}</div>
+        <div class="tags">${tags.join('')}</div>
+        ${v.note ? `<div class="note">${esc(v.note)}</div>` : ''}
+      </div>
+      ${v.mode === 'none' ? '' : `<button class="got ${v.got ? 'y' : ''}" data-got>${v.got ? '已收 ✓' : '未收'}</button>`}
+    </div>`;
+  }).join('') : '<p class="empty">沒有符合的廠商。</p>';
+}
+
+const inp = (list, i, k, val, type) => `<input ${type === 'n' ? 'type="number" inputmode="numeric" min="0"' : ''} value="${esc(val)}" data-l="${list}" data-i="${i}" data-k="${k}" aria-label="${k}">`;
+const delB = (list, i) => `<button class="x" data-del="${list}" data-i="${i}" aria-label="刪除這列">✕</button>`;
+
+const vLabel = v => v.name + (v.contact ? '-' + v.contact : '');
+function srcOpts(cur){
+  const vs = Y().vendors.filter(v => money(v) && v.name);
+  const o = [['','經費來源：未指定'], ...vs.map(v => [v.id, '從 ' + vLabel(v) + (v.got ? '' : '（未收）')]), ['self','自己先墊']];
+  if (cur && cur !== 'self' && !vs.some(v => v.id === cur)) o.push([cur, '（廠商已刪除）']);
+  return o.map(([v,l]) => `<option value="${esc(v)}" ${v === (cur || '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
+}
+const usedBy = id => Y().expenses.filter(x => x.src === id).reduce((s,x) => s + N(x.amount), 0);
+function renderRows(){
+  const y = Y(), t = totals();
+  $('ulist').innerHTML = `<div class="r u h"><span>單位</span><span>邀請函</span><span>人數</span><span>素</span><span></span></div>` +
+    y.units.map((u,i) => `<div class="r u">${inp('units',i,'name',u.name)}${inp('units',i,'invites',u.invites,'n')}${inp('units',i,'count',u.count,'n')}${inp('units',i,'veg',u.veg,'n')}${delB('units',i)}</div>`).join('') +
+    `<div class="r u t"><span>合計</span><span class="num" style="text-align:right">${fmt(y.units.reduce((s,x)=>s+N(x.invites),0))}</span><span class="num" style="text-align:right">${fmt(t.people)}</span><span class="num" style="text-align:right">${fmt(t.veg)}</span><span></span></div>`;
+
+  const seated = y.tables.reduce((s,x) => s + N(x.count), 0);
+  $('tlist').innerHTML = `<div class="r tb h"><span>桌</span><span>單位／名單</span><span>人數</span><span>素</span><span class="nt">備註</span><span></span></div>` +
+    (y.tables.length ? y.tables.map((r,i) => `<div class="r tb">${inp('tables',i,'no',r.no)}${inp('tables',i,'units',r.units)}${inp('tables',i,'count',r.count,'n')}${inp('tables',i,'veg',r.veg,'n')}<span class="nt">${inp('tables',i,'note',r.note)}</span>${delB('tables',i)}</div>`).join('') : `<div class="r"><span class="empty" style="padding:8px">還沒有排桌。</span></div>`) +
+    `<div class="r tb t"><span>${y.tables.length}</span><span>桌，已排 ${fmt(seated)} 人</span><span class="num" style="text-align:right">${fmt(seated)}</span><span class="num" style="text-align:right">${fmt(y.tables.reduce((s,x)=>s+N(x.veg),0))}</span><span class="nt"></span><span></span></div>`;
+  $('thint').innerHTML = `出席 <b>${fmt(t.people)}</b> 人，以每桌 10 人估約需 <b>${Math.ceil(t.people/10)}</b> 桌；目前還有 <b>${fmt(Math.max(0, t.people - seated))}</b> 人未排桌。`;
+
+  $('cashBox').innerHTML = `<span>收到的現金 <b class="num">$${fmt(t.cashIn)}</b></span><span>已付支出 <b class="num">$${fmt(t.paid)}</b></span><span>手上現金 <b class="num" style="color:var(--${t.cashIn - t.paid < 0 ? 'red' : 'ok'})">$${fmt(t.cashIn - t.paid)}</b></span>${t.owed ? `<span>自己先墊、待還 <b class="num" style="color:var(--red)">$${fmt(t.owed)}</b></span>` : ''}`;
+  $('elist').innerHTML = `<div class="r ex h"><span>項目</span><span>金額</span><span></span></div>` +
+    y.expenses.map((e,i) => `<div class="r ex ${e.paid ? 'paid' : ''}">${inp('expenses',i,'name',e.name)}${inp('expenses',i,'amount',e.amount,'n')}${delB('expenses',i)}
+      <div class="s2"><input type="date" value="${esc(e.date || '')}" data-l="expenses" data-i="${i}" data-k="date" aria-label="日期">${inp('expenses',i,'by',e.by || '').replace('<input','<input placeholder="經手人" list="payers"')}<select data-l="expenses" data-i="${i}" data-k="src" aria-label="經費來源">${srcOpts(e.src)}</select><label><input type="checkbox" ${e.paid ? 'checked' : ''} data-l="expenses" data-i="${i}" data-k="paid"> 已付</label></div></div>`).join('') +
+    `<div class="r ex t"><span>合計（已付 $${fmt(t.paid + t.owed)}・未付 $${fmt(t.exp - t.paid - t.owed)}）</span><span class="num" style="text-align:right">$${fmt(t.exp)}</span><span></span></div>`;
+}
+
+const TABS = [['v','廠商收款'],['u','出席人數'],['t','桌次安排'],['e','支出']];
+function render(){
+  const ys = Object.keys(db.years).sort();
+  $('year').innerHTML = ys.map(y => `<option ${y===db.cur?'selected':''} value="${esc(y)}">${esc(y)} 年春酒</option>`).join('');
+  $('tabs').innerHTML = TABS.map(([k,l]) => `<button role="tab" data-tab="${k}" aria-selected="${ui.tab===k}">${l}</button>`).join('');
+  for (const [k] of TABS) $('p-' + k).hidden = ui.tab !== k;
+  $('undo').disabled = !hist.length;
+  $('payers').innerHTML = [...new Set(Object.values(db.years).flatMap(y => y.vendors.map(v => v.payer)).filter(Boolean))].map(p => `<option value="${esc(p)}">`).join('');
+  renderStats(); renderVendors(); renderRows();
+}
+
+/* ---- events ---- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('button,[data-edit]'); if (!t) return;
+  if (t.dataset.tab) { ui.tab = t.dataset.tab; render(); return; }
+  if (t.dataset.f) { ui.filter = t.dataset.f; renderVendors(); return; }
+  const card = t.closest('.card');
+  if (t.hasAttribute('data-got') && card) { mut(y => { const v = y.vendors.find(x => x.id === card.dataset.id); v.got = !v.got; }); return; }
+  if (t.hasAttribute('data-edit') && card) { openV(card.dataset.id); return; }
+  if (t.dataset.del) { const l = t.dataset.del, i = +t.dataset.i; mut(y => y[l].splice(i, 1)); toast('已刪除，可按「復原」'); return; }
+  if (t.dataset.add) { const l = t.dataset.add; mut(y => y[l].push(l === 'units' ? {id:uid(),name:'',invites:0,count:0,veg:0} : l === 'tables' ? {id:uid(),no:String(y.tables.length+1),units:'',count:0,veg:0,note:''} : {id:uid(),name:'',amount:0})); return; }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-edit]')) openV(e.target.closest('.card').dataset.id); });
+document.addEventListener('change', e => {
+  const d = e.target.dataset; if (!d.l) return;
+  const tp = e.target.type;
+  mut(y => { y[d.l][+d.i][d.k] = tp === 'checkbox' ? e.target.checked : tp === 'number' ? N(e.target.value) : e.target.value; });
+});
+$('q').addEventListener('input', e => { ui.q = e.target.value; renderVendors(); });
+$('year').addEventListener('change', e => { db.cur = e.target.value; hist.length = 0; save(); render(); if (remote) remote.watch(db.cur); });
+$('undo').addEventListener('click', () => { const h = hist.pop(); if (!h) return; db.cur = h[0]; db.years[h[0]] = JSON.parse(h[1]); save(); render(); toast('已復原'); });
+$('newYear').addEventListener('click', () => {
+  const ys = Object.keys(db.years).sort(), last = db.years[ys[ys.length-1]], ny = String(+ys[ys.length-1] + 1);
+  db.years[ny] = {
+    vendors: last.vendors.map(v => ({...v, id:uid(), got:false, payer:'', note:''})),
+    units: last.units.map(u => ({...u, id:uid(), invites:0, count:0, veg:0})),
+    tables: [],
+    expenses: last.expenses.map(x => ({...x, id:uid(), amount:0, date:'', paid:false, src:''}))
+  };
+  db.cur = ny; hist.length = 0; save(); render(); if (remote) remote.watch(ny);
+  toast(`已建立 ${ny} 年，沿用 ${ys[ys.length-1]} 年的廠商與金額`);
+});
+
+/* vendor dialog */
+const F = ['name','contact','taxId','mode','amount','tables','pay','payer','receipt','docAmt','got','note'];
+let editing = null, delArm = false;
+function openV(id){
+  editing = id; delArm = false; $('vDel').textContent = '刪除';
+  const v = id ? Y().vendors.find(x => x.id === id) : blankV();
+  $('dvT').textContent = id ? '編輯廠商' : '新增廠商'; $('vDel').hidden = !id;
+  for (const k of F) { const el = $('v_' + k); if (el.type === 'checkbox') el.checked = !!v[k]; else el.value = v[k] ?? ''; }
+  const p = id ? prevOf(v) : null;
+  $('prevBox').hidden = !p;
+  if (p) $('prevTx').textContent = [prevText(p), p.pay, p.receipt + (hasSplit(p) ? ' $' + fmt(p.docAmt) : ''), p.note].filter(Boolean).join('・');
+  $('prevUse').onclick = () => { for (const k of ['mode','amount','tables','pay','receipt','docAmt']) $('v_' + k).value = p[k] ?? ''; toast('已帶入去年的方式與金額，記得按儲存'); };
+  $('dv').showModal();
+}
+$('fv').addEventListener('submit', e => {
+  e.preventDefault();
+  const o = {}; for (const k of F) { const el = $('v_' + k); o[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? N(el.value) : el.value.trim(); }
+  o.docAmt = $('v_docAmt').value === '' ? '' : Math.min(N($('v_docAmt').value), N(o.amount));
+  mut(y => { if (editing) Object.assign(y.vendors.find(x => x.id === editing), o); else y.vendors.push(blankV(o)); });
+  $('dv').close();
+});
+$('vCancel').addEventListener('click', () => $('dv').close());
+$('vDel').addEventListener('click', () => {
+  if (!delArm) { delArm = true; $('vDel').textContent = '再按一次確認刪除'; return; }
+  mut(y => { y.vendors = y.vendors.filter(x => x.id !== editing); }); $('dv').close(); toast('已刪除，可按「復原」');
+});
+$('addV').addEventListener('click', () => openV(null));
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+$('addPaid').addEventListener('click', () => {
+  const last = [...Y().expenses].reverse().find(x => x.by)?.by || '';
+  mut(y => y.expenses.push({id:uid(), name:'', amount:0, date:today(), by:last, paid:true}));
+  const ins = $('elist').querySelectorAll('input[data-k=name]'); ins[ins.length-1]?.focus();
+});
+$('fillPrev').addEventListener('click', () => {
+  let n = 0;
+  mut(y => { for (const v of y.vendors) { if (N(v.amount) || N(v.tables) || v.got) continue; const p = prevOf(v); if (!p || p.mode === 'none') continue; Object.assign(v, {mode:p.mode, amount:p.amount, tables:p.tables, pay:p.pay, receipt:p.receipt, docAmt:p.docAmt ?? ''}); n++; } });
+  toast(n ? `已帶入 ${n} 家去年的金額，可按「復原」` : '沒有可以帶入的廠商');
+});
+
+/* export / backup */
+async function copy(text, msg){ try { await navigator.clipboard.writeText(text); toast(msg); } catch(e) { toast('無法自動複製，請手動選取'); } }
+$('copyT').addEventListener('click', () => {
+  const y = Y(), t = totals(), row = a => a.map(x => String(x ?? '').replace(/[\t\n]/g,' ')).join('\t');
+  const lines = [row([db.cur + ' 年春酒']), row(['廠商','聯絡人','統編','方式','金額','包桌','付款','收款人','單據','開單據金額','免開金額','已收','備註'])];
+  for (const v of y.vendors) lines.push(row([v.name,v.contact,v.taxId,MODE[v.mode],v.amount,v.tables,v.pay,v.payer,v.receipt,needsDoc(v)?docOf(v):'',needsDoc(v)?N(v.amount)-docOf(v):'',v.got?'V':'',v.note]));
+  lines.push('', row(['單位','邀請函','人數','素']));
+  for (const u of y.units) lines.push(row([u.name,u.invites,u.count,u.veg]));
+  lines.push('', row(['桌','單位','人數','素','備註']));
+  for (const r of y.tables) lines.push(row([r.no,r.units,r.count,r.veg,r.note]));
+  lines.push('', row(['日期','支出項目','金額','經手人','經費來源','已付']));
+  for (const x of y.expenses) { const s = y.vendors.find(v => v.id === x.src); lines.push(row([x.date,x.name,x.amount,x.by,x.src === 'self' ? '自己先墊' : s ? vLabel(s) : '',x.paid?'V':''])); }
+  lines.push('', row(['手上現金',t.cashIn-t.paid]), row(['已收',t.got]), row(['認捐總額',t.pledged]), row(['支出合計',t.exp]), row(['預估結餘',t.pledged-t.exp]));
+  copy(lines.join('\n'), '已複製，貼到 Excel 即可');
+});
+$('bk').addEventListener('click', () => { $('bkT').value = JSON.stringify(db); $('db').showModal(); });
+$('bkCopy').addEventListener('click', () => copy($('bkT').value, '備份碼已複製'));
+$('bkLoad').addEventListener('click', () => {
+  try { const d = JSON.parse($('bkT').value); if (!d.years) throw 0; hist.length = 0; db = d; try { localStorage.setItem(K, JSON.stringify(db)); } catch(e) {} if (remote) { for (const [y, v] of Object.entries(db.years)) remote.save(y, v); remote.watch(db.cur); } render(); $('db').close(); toast('已還原'); }
+  catch(e) { toast('備份碼格式不正確'); }
+});
+
+window.claude?.hot?.snapshot?.(() => ({tab:ui.tab, filter:ui.filter}));
+const boot = d => { if (d?.tab) ui.tab = d.tab; if (d?.filter) ui.filter = d.filter; render(); };
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+
+/* ====== Firebase（GitHub 版） ====== */
+if (FIREBASE) (async () => {
+  const B = `https://www.gstatic.com/firebasejs/${FB_VER}/`;
+  const [{initializeApp}, A, S] = await Promise.all([import(B+'firebase-app.js'), import(B+'firebase-auth.js'), import(B+'firebase-firestore.js')]);
+  const app = initializeApp(FIREBASE), auth = A.getAuth(app);
+  const fs = S.initializeFirestore(app, {localCache: S.persistentLocalCache()});
+  const col = S.collection(fs, 'chunjiu');
+  let unsub = null;
+  const authBox = $('auth');
+  A.onAuthStateChanged(auth, async user => {
+    if (!user) {
+      authBox.innerHTML = '<button id="login">用 Google 登入</button>';
+      $('login').onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider());
+      $('mode').textContent = '請先登入才能看到資料';
+      remote = null; return;
+    }
+    if (ALLOW.length && !ALLOW.includes(user.email)) { $('mode').textContent = `${user.email} 沒有權限`; await A.signOut(auth); return; }
+    authBox.innerHTML = `<button id="logout">登出</button>`;
+    $('logout').onclick = () => A.signOut(auth);
+    $('mode').textContent = `已登入：${user.email}・資料即時同步`;
+    let snap;
+    try { snap = await S.getDocs(col); }
+    catch (err) { $('mode').textContent = `${user.email} 沒有權限，請確認 Firestore 規則裡有這個帳號`; db.years = {[db.cur]: seedYear()}; render(); return; }
+    if (snap.empty) { for (const [y, d] of Object.entries(db.years)) await S.setDoc(S.doc(col, y), d); }
+    else { db.years = {}; snap.forEach(d => db.years[d.id] = d.data()); if (!db.years[db.cur]) db.cur = Object.keys(db.years).sort().pop(); }
+    remote = {
+      save: (y, d) => S.setDoc(S.doc(col, y), JSON.parse(JSON.stringify(d))).catch(() => toast('儲存失敗，請檢查網路')),
+      watch: y => { unsub?.(); unsub = S.onSnapshot(S.doc(col, y), s => { if (s.metadata.hasPendingWrites || !s.exists()) return; db.years[y] = s.data(); try { localStorage.setItem(K, JSON.stringify(db)); } catch(e) {} render(); }); }
+    };
+    remote.watch(db.cur); render();
+  });
+})().catch(() => toast('Firebase 連線失敗'));
+}
+</script>
+</body>
+</html>
